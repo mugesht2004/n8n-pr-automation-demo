@@ -1,0 +1,57 @@
+
+name: Verify Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: "Preview URL to test"
+        required: true
+        type: string
+
+jobs:
+  verify:
+    name: Playwright Preview Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --save-dev @playwright/test
+          npx playwright install --with-deps chromium
+
+      - name: Run preview test
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url }}
+        run: |
+          mkdir -p tests
+
+          cat > tests/preview.spec.js <<'EOF'
+          const { test, expect } = require('@playwright/test');
+
+          test('Preview application loads successfully', async ({ page }) => {
+            const response = await page.goto(process.env.PREVIEW_URL);
+
+            expect(response).not.toBeNull();
+            expect(response.status()).toBeLessThan(400);
+
+            await expect(page.locator('body')).toBeVisible();
+          });
+          EOF
+
+          npx playwright test tests/preview.spec.js --reporter=list
+
+      - name: Report verification result
+        if: always()
+        run: |
+          echo "Preview URL: ${{ inputs.preview_url }}"
+          echo "Playwright verification result: ${{ job.status }}"
